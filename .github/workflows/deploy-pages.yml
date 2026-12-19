@@ -1,5 +1,4 @@
-name: Deploy ACCA Progress Hub Android PWA
-# Rebuilds ACCA Progress Hub at the site root and Daily Routine To-Do in its own subpath.
+name: Deploy ACCA Progress Hub and Daily Routine To-Do
 on:
   push:
     branches: [main]
@@ -23,6 +22,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Rebuild ACCA Progress Hub
         run: |
           mkdir -p dist
@@ -32,61 +32,90 @@ jobs:
           test -s dist/manifest.webmanifest
           test -s dist/service-worker.js
           test -s dist/icons/icon.svg
-      - name: Add Daily Routine To-Do List
+
+      - name: Add upgraded Daily Routine PWA
         run: |
           mkdir -p dist/daily-routine-todo
-          cat daily-bundle-v2/chunk-*.b64 > /tmp/daily-routine-todo.tar.gz.b64
-          base64 --decode /tmp/daily-routine-todo.tar.gz.b64 | tar -xz -C dist/daily-routine-todo
+          cat daily-bundle-v2/chunk-*.b64 > /tmp/daily-routine-old.tar.gz.b64
+          base64 --decode /tmp/daily-routine-old.tar.gz.b64 | tar -xz -C dist/daily-routine-todo
           test -s dist/daily-routine-todo/index.html
-          test -s dist/daily-routine-todo/manifest.webmanifest
-          test -s dist/daily-routine-todo/service-worker.js
-          test -s dist/daily-routine-todo/icons/icon.svg
+
+      - name: Prepare Aurora Glass Android project
+        run: |
+          mkdir -p android-source dist/downloads
+          cat todo-routine-v2/chunk-*.b64 > /tmp/daily-routine-v2.tar.gz.b64
+          base64 --decode /tmp/daily-routine-v2.tar.gz.b64 | tar -xz -C android-source
+          cd android-source
+          python3 generate_chimes.py
+          test -s settings.gradle
+          test -s app/build.gradle
+          test -s app/src/main/assets/index.html
+          test -s app/src/main/java/com/acca/dailyroutine/MainActivity.java
+          node --check <(python3 -c "from pathlib import Path; import re; s=Path('app/src/main/assets/index.html').read_text(); print(re.search(r'<script>([\\s\\S]*?)</script>',s).group(1))")
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+
       - name: Install Android 35 SDK components
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Prepare standalone Android project
-        run: |
-          mkdir -p android-source dist/downloads
-          cat android-app-bundle/chunk-*.b64 > /tmp/android-app-src.tar.gz.b64
-          base64 --decode /tmp/android-app-src.tar.gz.b64 | tar -xz -C android-source
-          cd android-source/Daily_Routine_To_Do_List_Android_App
-          sed -i 's/silent\.setSound(null);/silent.setSound(null, null);/' app/src/main/java/com/acca/dailyroutine/ReminderScheduler.java
-          grep -Fq 'silent.setSound(null, null);' app/src/main/java/com/acca/dailyroutine/ReminderScheduler.java
-          python3 generate_chimes.py
-          test -s settings.gradle
-          test -s app/build.gradle
+
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
           cache-provider: basic
-      - name: Build standalone Android APK
+
+      - name: Build upgraded standalone Android APK
         run: |
-          cd android-source/Daily_Routine_To_Do_List_Android_App
+          cd android-source
           gradle --no-daemon assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../../dist/downloads/Daily_Routine_To_Do_List.apk
-          cp README.md ../../dist/downloads/Android_App_Install_Guide.txt
-          test -s ../../dist/downloads/Daily_Routine_To_Do_List.apk
-      - name: Create Android download page
+          mkdir -p ../dist/downloads
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/downloads/Daily_Routine_To_Do_List_Aurora_Glass_v2.apk
+          cp README.md ../dist/downloads/Android_App_Install_Guide.txt
+          test -s ../dist/downloads/Daily_Routine_To_Do_List_Aurora_Glass_v2.apk
+
+      - name: Publish upgraded PWA at existing address
+        run: |
+          cp android-source/app/src/main/assets/index.html dist/daily-routine-todo/index.html
+          cp android-source/app/src/main/assets/manifest.webmanifest dist/daily-routine-todo/manifest.webmanifest
+          cp android-source/app/src/main/assets/service-worker.js dist/daily-routine-todo/service-worker.js
+          mkdir -p dist/daily-routine-todo/icons
+          cp android-source/app/src/main/assets/icons/icon.svg dist/daily-routine-todo/icons/icon.svg
+
+      - name: Create Aurora Glass Android download page
         run: |
           cat > dist/downloads/index.html <<'EOF'
-          <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#67547f"><title>Daily Routine To-Do List — Android App</title><style>
-          *{box-sizing:border-box}body{margin:0;padding:24px;font:16px/1.6 system-ui,sans-serif;background:#f8f7fc;color:#262238}.card{max-width:560px;margin:7vh auto;background:white;padding:28px;border-radius:24px;box-shadow:0 12px 42px #31234b18}h1{font-size:26px;line-height:1.2}.rainbow{height:7px;border-radius:7px;background:linear-gradient(90deg,#ee7585,#f2aa56,#e0d257,#69bc88,#56aadd,#777fd4,#bd78c6)}a{display:block;text-align:center;text-decoration:none;color:white;background:#67547f;padding:14px;border-radius:14px;font-weight:700;margin:18px 0}.muted{color:#68627a;font-size:14px}li{margin:8px 0}</style></head><body><main class="card"><div class="rainbow"></div><h1>Daily Routine To-Do List</h1><p>Standalone Android app with system-scheduled task reminders and gentle reminder chimes.</p><a href="./Daily_Routine_To_Do_List.apk">Download Android APK</a><ol><li>Install the downloaded APK.</li><li>Open the app once and tap <b>Enable Reminders</b>.</li><li>Allow Notifications and <b>Alarms & reminders</b>.</li><li>Export a backup from your Chrome planner and restore it in the Android app to transfer existing tasks.</li></ol><p class="muted">Reminders require permissions. Android may delay alarms under battery restrictions; force-stopping the app or disabling notifications prevents reminder delivery.</p><div class="rainbow"></div></main></body></html>
+          <!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101b32"><title>Daily Routine — Aurora Glass v2</title>
+          <style>
+          *{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;display:grid;place-items:center;font:16px/1.65 system-ui,sans-serif;color:#f4f7ff;background:radial-gradient(ellipse at 12% 8%,#5475a8 0,transparent 34%),radial-gradient(ellipse at 90% 88%,#65518c 0,transparent 35%),linear-gradient(135deg,#0c1528,#17243b 55%,#111c31)}main{width:min(100%,600px);padding:32px;border:1px solid #ffffff38;border-radius:30px;background:linear-gradient(135deg,#ffffff22,#ffffff0a);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 25px 90px #0006}h1{font-size:30px;line-height:1.2;margin:16px 0 8px}.eyebrow{letter-spacing:.16em;text-transform:uppercase;color:#b9d4ff;font-size:12px}.muted{color:#c0cde0;font-size:14px}.orb{width:55px;height:55px;border-radius:19px;background:linear-gradient(135deg,#8dd3ff,#b9a7ff);box-shadow:0 8px 28px #8aaaff66}.download{display:block;text-align:center;text-decoration:none;color:#13223a;background:linear-gradient(100deg,#a8e0ff,#d0c3ff);padding:15px;border-radius:15px;font-weight:800;margin:22px 0}.features{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}.features span{padding:11px;border:1px solid #ffffff25;border-radius:13px;background:#ffffff10;font-size:14px}.muted a{color:#c7ddff}@media(max-width:440px){main{padding:24px}.features{grid-template-columns:1fr 1fr}}
+          </style></head><body><main><div class="orb"></div><div class="eyebrow">Updated edition · v2.0</div><h1>Daily Routine<br>Aurora Glass</h1><p>Fresh glassmorphism interface, full daily planning toolkit and native Android reminders.</p><a class="download" href="./Daily_Routine_To_Do_List_Aurora_Glass_v2.apk">Download upgraded Android APK</a><div class="features"><span>✦ Glass light & dark themes</span><span>◷ Native reminders</span><span>▦ Calendar & weekly plan</span><span>◉ Focus timer & reports</span><span>↻ Recurring task patterns</span><span>⬡ Templates & backups</span></div><p class="muted">Install the APK, open it once, then enable Notifications and Alarms & reminders in Android settings. Export your previous app's JSON backup before replacing the old installation, then restore it in this version.</p><p class="muted">Personal sideload build. Android may delay reminders under restrictive battery settings.</p></main></body></html>
           EOF
+
+      - name: Upload standalone APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Daily_Routine_Aurora_Glass_v2_APK
+          path: dist/downloads/Daily_Routine_To_Do_List_Aurora_Glass_v2.apk
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
