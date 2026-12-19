@@ -56,6 +56,8 @@ jobs:
           cat android-app-bundle/chunk-*.b64 > /tmp/android-app-src.tar.gz.b64
           base64 --decode /tmp/android-app-src.tar.gz.b64 | tar -xz -C android-source
           cd android-source/Daily_Routine_To_Do_List_Android_App
+          sed -i 's/silent\.setSound(null);/silent.setSound(null, null);/' app/src/main/java/com/acca/dailyroutine/ReminderScheduler.java
+          grep -Fq 'silent.setSound(null, null);' app/src/main/java/com/acca/dailyroutine/ReminderScheduler.java
           python3 generate_chimes.py
           test -s settings.gradle
           test -s app/build.gradle
