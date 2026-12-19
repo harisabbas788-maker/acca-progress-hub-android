@@ -35,7 +35,7 @@ jobs:
       - name: Add Daily Routine To-Do List
         run: |
           mkdir -p dist/daily-routine-todo
-          cat daily-bundle/chunk-*.b64 > /tmp/daily-routine-todo.tar.gz.b64
+          cat daily-bundle-v2/chunk-*.b64 > /tmp/daily-routine-todo.tar.gz.b64
           base64 --decode /tmp/daily-routine-todo.tar.gz.b64 | tar -xz -C dist/daily-routine-todo
           test -s dist/daily-routine-todo/index.html
           test -s dist/daily-routine-todo/manifest.webmanifest
