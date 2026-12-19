@@ -1,5 +1,5 @@
 name: Deploy ACCA Progress Hub Android PWA
-# Re-trigger deployment after Pages source was switched to GitHub Actions.
+# Rebuilds ACCA Progress Hub at the site root and Daily Routine To-Do in its own subpath.
 on:
   push:
     branches: [main]
@@ -23,7 +23,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Rebuild static site from verified archive chunks
+      - name: Rebuild ACCA Progress Hub
         run: |
           mkdir -p dist
           cat bundle/chunk-*.b64 > /tmp/site-bundle.tar.gz.b64
@@ -32,6 +32,15 @@ jobs:
           test -s dist/manifest.webmanifest
           test -s dist/service-worker.js
           test -s dist/icons/icon.svg
+      - name: Add Daily Routine To-Do List
+        run: |
+          mkdir -p dist/daily-routine-todo
+          cat daily-bundle/chunk-*.b64 > /tmp/daily-routine-todo.tar.gz.b64
+          base64 --decode /tmp/daily-routine-todo.tar.gz.b64 | tar -xz -C dist/daily-routine-todo
+          test -s dist/daily-routine-todo/index.html
+          test -s dist/daily-routine-todo/manifest.webmanifest
+          test -s dist/daily-routine-todo/service-worker.js
+          test -s dist/daily-routine-todo/icons/icon.svg
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
