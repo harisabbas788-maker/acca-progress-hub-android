@@ -22,10 +22,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Build static site from packaged PWA bundle
+      - name: Rebuild static site from small bundle chunks
         run: |
           mkdir -p dist
-          base64 --decode site-bundle.tar.gz.b64 | tar -xz -C dist
+          cat bundle/part-*.b64 > /tmp/site-bundle.tar.gz.b64
+          base64 --decode /tmp/site-bundle.tar.gz.b64 | tar -xz -C dist
           test -s dist/index.html
           test -s dist/manifest.webmanifest
           test -s dist/service-worker.js
